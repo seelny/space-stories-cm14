@@ -285,6 +285,10 @@ public abstract class SharedNightVisionSystem : EntitySystem
 
     private void EnableNightVisionItem(Entity<NightVisionItemComponent> item, EntityUid user)
     {
+        // Stories-NightVision-Start
+        if (item.Comp.User == user)
+            return;
+        // Stories-NightVision-End
         DisableNightVisionItem(item, item.Comp.User);
 
         if (item.Comp.Skills != null && !_skills.HasAllSkills(user, item.Comp.Skills))
@@ -316,6 +320,7 @@ public abstract class SharedNightVisionSystem : EntitySystem
                 nightVision.Green = item.Comp.Green;
                 nightVision.Mesons = item.Comp.Mesons;
                 nightVision.BlockScopes = item.Comp.BlockScopes;
+                UpdateAlert((user, nightVision)); // Stories-NightVision
                 Dirty(user, nightVision);
             }
             else
