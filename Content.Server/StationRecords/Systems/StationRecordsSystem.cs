@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Linq; // Stories-JobEntityRecord
 using Content.Server.Access.Systems;
 using Content.Server.Forensics;
 using Content.Server._RMC14.FaxResponder;
@@ -6,6 +7,8 @@ using Content.Shared._RMC14.Marines.Squads;
 using Content.Shared.Access.Components;
 using Content.Shared.Forensics.Components;
 using Content.Shared.GameTicking;
+using Content.Shared.Humanoid; // Stories-JobEntityRecord
+using Content.Shared.Humanoid.Markings; // Stories-JobEntityRecord
 using Content.Shared.Inventory;
 using Content.Shared.PDA;
 using Content.Shared.Preferences;
@@ -96,7 +99,7 @@ public sealed partial class StationRecordsSystem : SharedStationRecordsSystem
     {
         // TODO make PlayerSpawnCompleteEvent.JobId a ProtoId
         if (string.IsNullOrEmpty(jobId)
-            || !_prototypeManager.HasIndex<JobPrototype>(jobId))
+            || !_prototypeManager.TryIndex<JobPrototype>(jobId, out var jobPrototype)) // Stories-JobEntityRecord
             return;
 
         if (!_inventory.TryGetSlotEntity(player, "id", out var idUid))
@@ -105,7 +108,46 @@ public sealed partial class StationRecordsSystem : SharedStationRecordsSystem
         TryComp<FingerprintComponent>(player, out var fingerprintComponent);
         TryComp<DnaComponent>(player, out var dnaComponent);
 
-        CreateGeneralRecord(station, idUid.Value, profile.Name, profile.Age, profile.Species, profile.Gender, jobId, fingerprintComponent?.Fingerprint, dnaComponent?.DNA, profile, records);
+        // Stories-JobEntityRecord-Start
+        var recordName = Name(player);
+        if (string.IsNullOrWhiteSpace(recordName))
+            recordName = profile.Name;
+
+        var recordAge = profile.Age;
+        string recordSpecies = profile.Species;
+        var recordGender = profile.Gender;
+        var recordProfile = profile;
+
+        if (jobPrototype.JobEntity != null && TryComp<HumanoidAppearanceComponent>(player, out var humanoid))
+        {
+            recordAge = humanoid.Age;
+            recordSpecies = humanoid.Species;
+            recordGender = humanoid.Gender;
+            humanoid.MarkingSet.Markings.TryGetValue(MarkingCategories.Hair, out var hair);
+            humanoid.MarkingSet.Markings.TryGetValue(MarkingCategories.FacialHair, out var facialHair);
+            recordProfile = new HumanoidCharacterProfile(profile)
+            {
+                Name = recordName,
+                Age = recordAge,
+                Species = recordSpecies,
+                Appearance = new HumanoidCharacterAppearance(
+                    hair?.FirstOrDefault()?.MarkingId ?? HairStyles.DefaultHairStyle,
+                    hair?.FirstOrDefault()?.MarkingColors.FirstOrDefault() ?? Color.Black,
+                    facialHair?.FirstOrDefault()?.MarkingId ?? HairStyles.DefaultFacialHairStyle,
+                    facialHair?.FirstOrDefault()?.MarkingColors.FirstOrDefault() ?? Color.Black,
+                    humanoid.EyeColor,
+                    humanoid.SkinColor,
+                    humanoid.MarkingSet.Markings.Values.SelectMany(markings => markings)
+                        .Select(marking => new Marking(marking)).ToList()),
+            }.WithSex(humanoid.Sex).WithGender(recordGender);
+        }
+        else if (recordProfile.Name != recordName)
+        {
+            recordProfile = recordProfile.WithName(recordName);
+        }
+
+        CreateGeneralRecord(station, idUid.Value, recordName, recordAge, recordSpecies, recordGender, jobId, fingerprintComponent?.Fingerprint, dnaComponent?.DNA, recordProfile, records);
+        // Stories-JobEntityRecord-End
     }
 
 
